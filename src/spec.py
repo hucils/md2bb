@@ -1,13 +1,22 @@
 import re
-import sys
 
 
 SECTION_TERM = '%'
 COMMENT_PREFIX = '#'
 
 
-def remove_comment(text: str) -> str:
-    global COMMENT_PREFIX
+class SpecError(Exception):
+    """Raised when a language specification file can't be parsed."""
+
+
+def remove_comment(text: str, inline: bool = True) -> str:
+    """Strip a comment from an (already stripped) line of a spec file.
+
+    Regex lines must pass inline=False: only a line that *starts* with the
+    comment prefix is a comment there, so that regexes can contain '#'.
+    """
+    if not inline:
+        return '' if text.startswith(COMMENT_PREFIX) else text
 
     start = text.find(COMMENT_PREFIX)
 
@@ -47,6 +56,9 @@ class Spec:
         token = identifier, regex
         self._tokens.append(token)
 
+    def has_token(self, identifier: str) -> bool:
+        return any(t_id == identifier for t_id, _ in self._tokens)
+
     def is_keyword(self, text: str) -> bool:
         return text in self._keywords
 
@@ -68,6 +80,10 @@ class SpecBuilder:
     def run(self) -> None:
         while self._state is not None:
             self._state = self._state.run()
+
+        error = self._data.get('error')
+        if error is not None:
+            raise SpecError(f"{self._data['filename']}: {error}")
 
     def set_data(self, key, value) -> None:
         self._data[key] = value
@@ -120,6 +136,11 @@ class _ParseKeywords(_BuilderState):
     def run(self) -> _BuilderState:
         line = next_line(self.fin)
 
+        # If the file ends before the keyword section does, then error
+        if line is None:
+            return _Error(self._context,
+                f"Missing '{SECTION_TERM}' line between the keyword and token sections")
+
         line = line.strip()
         line = remove_comment(line)
 
@@ -150,7 +171,7 @@ class _ParseTokens(_BuilderState):
         self.fin = self._get_data('fin')
         self._set_data('tokens', [])
 
-    def _next_line(self) -> str:
+    def _next_line(self, inline_comments: bool = True) -> str:
         line = ''
 
         while len(line) == 0:
@@ -160,7 +181,7 @@ class _ParseTokens(_BuilderState):
                 return None
 
             line = line.strip()
-            line = remove_comment(line)
+            line = remove_comment(line, inline=inline_comments)
 
         return line
 
@@ -176,14 +197,23 @@ class _ParseTokens(_BuilderState):
         if self.REGEX.match(token_id) is None:
             return _Error(self._context, f"Invalid token identifier '{token_id}'")
 
+        if self._spec.has_token(token_id) or token_id in (Spec.MISMATCH, Spec.NEWLINE):
+            return _Error(self._context, f"Duplicate token identifier '{token_id}'")
+
         # -------------------
 
-        # Get token regex specification
-        token_regex = self._next_line()
+        # Get token regex specification. A '#' only starts a comment here if
+        # it is the first character of the line, so regexes can contain it.
+        token_regex = self._next_line(inline_comments=False)
 
-        # If end of section, error
-        if token_regex.startswith(SECTION_TERM):
+        # If end of file or section, error
+        if token_regex is None or token_regex.startswith(SECTION_TERM):
             return _Error(self._context, f"No regex specification found for identifier '{token_id}'")
+
+        try:
+            re.compile(token_regex)
+        except re.error as err:
+            return _Error(self._context, f"Invalid regex for identifier '{token_id}': {err}")
 
         self._spec.add_token(token_id, token_regex)
 
@@ -205,7 +235,8 @@ class _Error(_BuilderState):
         self._reason = reason if reason is not None else 'Unspecified error'
 
     def run(self) -> _BuilderState:
-        print(self._reason, file=sys.stderr)
+        # SpecBuilder.run() raises this as a SpecError once cleanup is done
+        self._set_data('error', self._reason)
 
         return _Cleanup(self._context)
 

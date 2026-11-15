@@ -5,12 +5,20 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Python: Main",
+            "name": "Python: Markdown to BBCode",
             "type": "python",
             "request": "launch",
             "program": "${workspaceFolder}/main.py",
             "console": "integratedTerminal",
-            "args": ["./data/md.spec", "./data/example.code"]
+            "args": ["./data/example.md"]
+        },
+        {
+            "name": "Python: Tokens of example language",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/main.py",
+            "console": "integratedTerminal",
+            "args": ["--spec", "./data/example.spec", "--tokens", "./data/example.code"]
         }
     ]
 }
