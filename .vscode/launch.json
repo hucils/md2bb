@@ -5,6 +5,14 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "Python: BBCode to Markdown",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/bb2md.py",
+            "console": "integratedTerminal",
+            "args": ["--print", "./my-stuff"]
+        },
+        {
             "name": "Python: Markdown to BBCode",
             "type": "python",
             "request": "launch",
