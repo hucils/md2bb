@@ -1,7 +1,7 @@
 # md2bb
 A continued fork of a script (now a script collection) to transform .md files into World Anvil BBCode and vice versa.
 
-The original repo didn't work.
+The original repo didn't work and even this one barely works.
 
 ## Usage
 
